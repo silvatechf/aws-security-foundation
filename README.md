@@ -13,13 +13,11 @@ not a theory dump — every control described here was actually configured,
 tested, and reasoned through, and the entire environment can be deployed as
 one connected stack (see [`infrastructure/`](./infrastructure)).
 
-> Badges here!👇
+> # Badges here!👇
   
 https://www.credly.com/earner/earned/badge/0bf596bc-f376-42ca-b2ee-9ce1b7993854
 
-<img width="1617" height="362" alt="Captura de pantalla 2026-08-25 192458" src="https://github.com/user-attachments/assets/321d0dcc-1bad-473a-80e0-e523c5b80663" />
-
-
+<img width="1546" height="709" alt="Captura de pantalla 2026-08-26 222336" src="https://github.com/user-attachments/assets/17705378-2f3d-4189-96de-44e9d133c935" />
 
 ## 📊 Labs Overview
 
@@ -67,7 +65,7 @@ notes.
   the tool that Lab 05 and `infrastructure/modules/compliance-lambda` later
   operationalize into a scheduled, alerting Lambda.
 
-## 🌐 Some Note
+## 🌐 Some Note!
 
 Cloud breaches rarely start with an exotic zero-day — they start with an
 over-permissioned IAM role, a public S3 bucket, an open security group, or a
