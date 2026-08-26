@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 """
 scan_public_buckets.py
 =======================
