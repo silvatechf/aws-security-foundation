@@ -1,0 +1,16 @@
+
+
+# Standard OS/editor noise
+.DS_Store
+*.swp
+
+
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

@@ -1,0 +1,13 @@
+.terraform/
+# .terraform.lock.hcl is intentionally NOT ignored — commit it.
+# It pins exact provider versions so `terraform init` is reproducible
+# for anyone (including future-you) who clones this repo.
+terraform.tfvars
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+modules/compliance-lambda/build/

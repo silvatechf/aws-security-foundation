@@ -1,0 +1,74 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Continuous S3 public-bucket compliance monitor. Runs lambda_handler.py on
+  a schedule and publishes an SNS alert whenever a publicly exposed bucket
+  is detected. Deploy with the AWS SAM CLI (see README.md in this folder).
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Email address that receives public-bucket alerts.
+  ScheduleExpression:
+    Type: String
+    Default: rate(1 hour)
+    Description: How often the scan runs (EventBridge schedule expression).
+
+Resources:
+
+  ComplianceAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: s3-compliance-alerts
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref ComplianceAlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  S3ComplianceScannerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: s3-public-bucket-compliance-scanner
+      Handler: lambda_handler.lambda_handler
+      Runtime: python3.12
+      Timeout: 60
+      MemorySize: 128
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN: !Ref ComplianceAlertsTopic
+      Events:
+        ScheduledScan:
+          Type: Schedule
+          Properties:
+            Schedule: !Ref ScheduleExpression
+            Description: Triggers the S3 compliance scan on a recurring basis.
+            Enabled: true
+      # Least-privilege inline policy: this function can only read bucket
+      # metadata and publish to its own alert topic -- it cannot modify or
+      # delete anything, and cannot publish to any other SNS topic.
+      Policies:
+        - Statement:
+            - Sid: ReadOnlyS3Inspection
+              Effect: Allow
+              Action:
+                - s3:ListAllMyBuckets
+                - s3:GetBucketAcl
+                - s3:GetBucketPolicyStatus
+                - s3:GetBucketPublicAccessBlock
+              Resource: '*'
+            - Sid: PublishToOwnAlertTopicOnly
+              Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: !Ref ComplianceAlertsTopic
+
+Outputs:
+  ScannerFunctionArn:
+    Description: ARN of the deployed compliance scanner Lambda function.
+    Value: !GetAtt S3ComplianceScannerFunction.Arn
+  AlertsTopicArn:
+    Description: ARN of the SNS topic that delivers public-bucket alerts.
+    Value: !Ref ComplianceAlertsTopic
