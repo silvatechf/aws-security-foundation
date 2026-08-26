@@ -1,86 +1,56 @@
 # 🏗️ Infrastructure — Unified Deployment
 
-This folder deploys **all five labs as one connected environment** using
-Terraform, instead of five separate manual console walkthroughs. Each lab's
-folder still documents the reasoning behind every decision — this is the
-"and then I automated it all" chapter of the same story.
+For a while I had five separate labs, each with its own README explaining what I clicked through in the console. That was fine for learning, but it didn't really show that I understood how these pieces fit *together* — IAM feeding into what the VPC allows, the bucket that CloudTrail watches, the Lambda that reads all of it. So I rebuilt the whole thing as one Terraform stack.
 
-## What Gets Deployed
+Honestly, modules and state didn't click for me right away. I come from a Python background, so the shift from "write steps, run steps" to "describe the end state and let Terraform figure out the steps" took a few passes to actually sink in. If you're reading this and you're also newer to Terraform: I'd start with a single throwaway resource (one S3 bucket, nothing else) before touching this folder — that's what finally made `plan`/`apply`/`destroy` click for me.
 
-| Module | Maps to | Resources |
+## What's in here
+
+| Module | Same idea as | What it creates |
 |--------|---------|-----------|
-| `modules/iam` | Lab 01 | Account password policy, least-privilege read-only IAM group |
-| `modules/networking` | Lab 02 | VPC, 2 public + 2 private subnets across 2 AZs, IGW, route tables, security group |
-| `modules/storage` | Lab 03 | Versioned S3 bucket, Block Public Access, deny-delete bucket policy |
-| `modules/monitoring` | Lab 04 | Multi-region CloudTrail trail, dedicated log bucket, CloudWatch Log Group |
-| `modules/compliance-lambda` | Lab 05 | Lambda scanner, EventBridge schedule, SNS alerting, least-privilege execution role |
+| `modules/iam` | Lab 01 | Account password policy, a least-privilege read-only IAM group |
+| `modules/networking` | Lab 02 | The VPC — 2 public + 2 private subnets across 2 AZs, IGW, route tables, a security group |
+| `modules/storage` | Lab 03 | The S3 bucket — versioning, Block Public Access, and the deny-delete policy |
+| `modules/monitoring` | Lab 04 | The CloudTrail trail, its own log bucket, and a CloudWatch log group |
+| `modules/compliance-lambda` | Lab 05 | The scanner Lambda, EventBridge schedule, SNS alerting, and its execution role |
 
-`main.tf` wires these five modules together — for example, the IAM
-read-only group is scoped to the exact bucket ARN created by the storage
-module, and the compliance Lambda writes to the exact log group created by
-the monitoring module. Nothing here is standalone; it's one dependency
-graph.
+`main.tf` is what actually connects these — for example, the read-only IAM group in `modules/iam` is scoped to the exact bucket ARN that `modules/storage` outputs, not a hardcoded name. That wiring is the part I'm actually proud of here; it's the difference between "five labs" and "one system."
 
-## Prerequisites
+## Before you run this
 
 - [Terraform](https://developer.hashicorp.com/terraform/install) >= 1.5.0
-- An AWS account with credentials configured (`aws configure`)
-- An IAM identity with permission to create IAM, VPC, S3, CloudTrail,
-  Lambda, EventBridge, and SNS resources
+- AWS credentials configured (`aws configure`)
+- An IAM identity that can create IAM, VPC, S3, CloudTrail, Lambda, EventBridge, and SNS resources — if you're testing this with a locked-down account, you'll hit permission errors on whichever of those you're missing
 
-## Deploying
+## Running it
 
 ```bash
 cp terraform.tfvars.example terraform.tfvars
-# edit terraform.tfvars with your own alert_email, region, etc.
+# put your own alert_email in there, and the region if eu-west-1 isn't what you want
 
 terraform init
-terraform plan    # review exactly what will be created
+terraform plan    # actually read this output before applying, don't skip it
 terraform apply
 ```
 
-You'll get an SNS subscription confirmation email — confirm it once to
-start receiving compliance alerts.
+You'll get an SNS confirmation email after `apply` — confirm it or you won't get any alerts.
 
-## ⚠️ A Note on Cost
+## Cost — this genuinely won't surprise you
 
-- IAM, VPC, S3, and CloudTrail (management events only) cost **nothing** at
-  rest in this configuration.
-- The Lambda and its hourly schedule stay comfortably inside the AWS Free
-  Tier for a portfolio demo.
-- Nothing in this stack provisions EC2 or a NAT Gateway on purpose — those
-  are the pieces that actually cost money if left running, and they weren't
-  essential to the security story this repo is telling.
+IAM, VPC, S3, and CloudTrail (management events, which is all this logs) don't cost anything just sitting there. The Lambda running once an hour stays inside the free tier easily. I left out EC2 and a NAT Gateway on purpose — those are the two things in a stack like this that actually rack up a bill if you forget about them, and they weren't doing anything for the security story I wanted to tell.
 
-## ⚠️ A Note on Duplicated Lambda Code
+## The Lambda code exists twice, and that bugs me a little
 
-`modules/compliance-lambda/src/lambda_handler.py` is a **copy** of
-`../../lab-05-continuous-compliance/lambda_handler.py`, not a shared
-reference — this stack (Terraform) and Lab 05 (AWS SAM) are two independent
-deployment paths for the identical scanning logic. This is intentional (it
-lets each deployment method be demonstrated standalone), but it is a real
-maintenance risk: if you fix a bug or change the detection logic in one
-copy, **you must apply the same change to the other**, or the two
-deployments will drift apart silently. If this repo grows further, the
-more correct long-term fix is a single shared package (e.g. published as a
-Lambda Layer, or imported from `tools/s3-public-bucket-scanner` directly)
-that both deployment methods reference — noted here rather than done now,
-to avoid adding complexity beyond what this portfolio currently needs.
+`modules/compliance-lambda/src/lambda_handler.py` and `../lab-05-continuous-compliance/lambda_handler.py` are the same file, copy-pasted. Lab 05 deploys it with AWS SAM, this stack deploys it with Terraform — I wanted both deployment paths represented, but I didn't want to add a whole packaging/layer setup just to avoid a duplicate file at this stage. The honest trade-off: if I ever change the detection logic, I have to remember to change it in both places, or they drift apart. If someone asks me about this in an interview, that's exactly what I'll say — I know it's not ideal, and a Lambda Layer or a shared package is the real fix once this needs to scale past "portfolio demo."
 
-## Tearing It Down
+## Tearing it down
 
 ```bash
 terraform destroy
 ```
 
-This is meant to be spun up for a demo or a screenshot and torn back down —
-not left running indefinitely.
+I built this to be spun up, screenshotted, and torn down again — not to run 24/7. Both S3 buckets have `force_destroy` set so this actually works cleanly even if the trail's already written some logs.
 
-## A Note on Validation
+## One thing I want to be upfront about
 
-I don't have a sandboxed environment with Terraform CLI or registry access
-to run `terraform init/plan/validate` myself, so I checked this
-configuration by hand: every file parses as valid HCL, all braces balance,
-and each resource/module reference is wired to the correct output. Please
-run `terraform validate` and `terraform plan` yourself before applying, and
-let me know if anything doesn't line up — I'll fix it.
+I don't have a live AWS account wired into the environment I wrote this in, so I couldn't run `terraform init/plan/apply` myself while building it. What I *did* do: hand-checked every file for valid HCL syntax, balanced braces, and correct references between modules and their outputs. That's not the same as a real `terraform plan`, and I'm not going to pretend it is. Before this goes anywhere near a real account — mine or anyone else's — run `terraform validate` and `terraform plan` yourself. If something doesn't line up, that's on me to fix, not a reason to assume the whole thing is broken.
