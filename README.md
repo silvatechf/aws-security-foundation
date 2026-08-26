@@ -76,7 +76,7 @@ missing audit trail.
 - Pursue the **AWS Certified Security – Specialty** certification
 - Move from scheduled polling to event-driven detection (CloudTrail → EventBridge rule on `PutBucketAcl`/`PutBucketPolicy`)
 - Add Terraform remote state with locking (S3 + DynamoDB) for team use
-- Build a CI/CD pipeline with integrated security gates (DevSecOps)
+- Build a CI/CD pipeline with integrated security gates
 
 ## 🔗 Connect
 
@@ -87,8 +87,7 @@ missing audit trail.
 
 ```
 aws-security-foundation/
-├── README.md                       ← you are here
-├── INTERVIEW-GUIDE.md               ← how to present this project in an interview
+├── README.md                                      
 ├── lab-01-iam-security/
 ├── lab-02-vpc-networking/
 ├── lab-03-s3-storage-security/
